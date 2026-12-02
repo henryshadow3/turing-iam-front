@@ -24,6 +24,13 @@ const APP_ACCESS_REASONS = {
   APPLICATION_ROLE_NOT_FOUND:         'la aplicación no tiene un rol equivalente al rol elegido',
 }
 
+// Errores de iam.request.approve.in que el admin debe entender en español
+// (B-SP8-7-I1-W4, design §1.5). Si el mensaje no está aquí, se muestra tal
+// cual llega (comportamiento histórico para errores no mapeados).
+const APPROVE_ERROR_MESSAGES = {
+  USER_MEMBERSHIP_SUSPENDED: 'El usuario tiene la membresía suspendida; restáurala en Usuarios antes de aprobar.',
+}
+
 const NO_APP = '__none__'
 
 export default function RequestsPage() {
@@ -75,9 +82,20 @@ export default function RequestsPage() {
           `${req.email} quedó afiliado a ${req.tenant_name}, pero NO se le otorgó acceso a ${req.application_name || 'la aplicación'}: ${why}. ` +
           'Otórgalo manualmente desde Usuarios.'
         )
+      } else if (res?.membership_role_kept && req.application_name) {
+        // B-SP8-7-I1-W4 (design §1.5): el usuario ya estaba afiliado al
+        // tenant con OTRO rol (p. ej. terapeuta) -- esa afiliación se
+        // conservó tal cual, solo se otorgó el acceso nuevo a la app. El
+        // worker no envía el nombre del rol conservado, así que el aviso no
+        // lo inventa (ver design §1.5 para el texto exacto esperado).
+        setNotice(
+          `Se conservó su rol de tenant y se le dio acceso a ${req.application_name} como ${req.requested_role_name || 'el rol pedido'}.`
+        )
       }
       await fetchAll()
-    } catch (e) { setError(e.message) }
+    } catch (e) {
+      setError(APPROVE_ERROR_MESSAGES[e.message] || e.message)
+    }
     finally { setBusyId(null) }
   }
 
@@ -209,8 +227,9 @@ export default function RequestsPage() {
                           {req.application_name && (
                             <span className="flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-full"
                               style={{ color: '#D4AF37', background: 'rgba(212,175,55,0.1)' }}
-                              title="Aplicación desde la que se registró">
-                              <Layers className="w-3 h-3" />{req.application_name}
+                              title="Acceso que se otorgará al aprobar (B-SP8-7-I1-W4, design §1.5)">
+                              <Layers className="w-3 h-3" />
+                              {req.application_name}{req.requested_role_name ? ` · ${req.requested_role_name}` : ''}
                             </span>
                           )}
                           {req.created_at && (
